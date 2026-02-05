@@ -1,0 +1,84 @@
+// Folder Mirror Sync - Prisma Schema
+// Models for managing folder mirrors and synchronization
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Mirror: A synchronization group containing multiple folders
+model Mirror {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  status      String   @default("idle") // idle, syncing, paused, error
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  folders  MirrorFolder[]
+  logs     SyncLog[]
+  conflicts Conflict[]
+
+  @@index([status])
+}
+
+// MirrorFolder: A folder that is part of a mirror
+model MirrorFolder {
+  id           String   @id @default(cuid())
+  mirrorId     String
+  path         String
+  isPrimary    Boolean  @default(false)
+  fileCount    Int      @default(0)
+  totalSize    Int      @default(0)
+  lastSyncedAt DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  mirror      Mirror    @relation(fields: [mirrorId], references: [id], onDelete: Cascade)
+
+  @@unique([mirrorId, path])
+  @@index([mirrorId])
+}
+
+// SyncLog: Log of synchronization events
+model SyncLog {
+  id            String   @id @default(cuid())
+  mirrorId      String
+  type          String   // create, update, delete, error, conflict
+  sourceFolder  String
+  targetFolder  String
+  filePath      String
+  message       String?
+  status        String   @default("success") // success, failed, pending
+  errorMessage  String?
+  createdAt     DateTime @default(now())
+
+  mirror        Mirror   @relation(fields: [mirrorId], references: [id], onDelete: Cascade)
+
+  @@index([mirrorId])
+  @@index([createdAt])
+  @@index([type])
+}
+
+// Conflict: Resolved or unresolved conflicts between folders
+model Conflict {
+  id            String   @id @default(cuid())
+  mirrorId      String
+  filePath      String
+  conflictType  String   // modified_both, deleted_modified, etc.
+  resolved      Boolean  @default(false)
+  resolution    String?  // keep_newer, keep_older, keep_source, keep_target, manual
+  resolvedAt    DateTime?
+  metadata      String?  // JSON string with additional info
+  createdAt     DateTime @default(now())
+
+  mirror        Mirror   @relation(fields: [mirrorId], references: [id], onDelete: Cascade)
+
+  @@index([mirrorId])
+  @@index([resolved])
+  @@index([createdAt])
+}
